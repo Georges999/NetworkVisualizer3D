@@ -144,13 +144,13 @@ NetworkVisualizer3D.Core/
 - **Suspicious user agent** detection
 - **HTTP traffic analysis** with payload inspection
 
-#### 📐 PositionCalculator
+####  PositionCalculator
 - **Force-directed layout** algorithms
 - **Hierarchical positioning** based on device types
 - **3D coordinate calculation** for network visualization
 - **Collision avoidance** and optimal spacing
 
-## ⚙️ Configuration
+##  Configuration
 
 ### Network Capture Settings
 
@@ -209,7 +209,7 @@ NetworkVisualizer3D.Core/
 }
 ```
 
-## 🔍 Features
+##  Features
 
 ### Device Detection & Classification
 
@@ -228,12 +228,12 @@ Automatically identifies and classifies network devices:
 
 Built-in threat detection capabilities:
 
-- **🚨 SQL Injection Detection** - Pattern matching for malicious SQL queries
-- **🔒 XSS Attack Prevention** - Cross-site scripting attempt identification
-- **📊 Traffic Anomaly Detection** - Unusual traffic pattern analysis
-- **🕵️ Suspicious User Agents** - Known attack tool identification
-- **💳 Sensitive Data Exposure** - Credit cards, SSNs, API keys detection
-- **🌐 Unencrypted Communications** - Plain text sensitive data monitoring
+- ** SQL Injection Detection** - Pattern matching for malicious SQL queries
+- ** XSS Attack Prevention** - Cross-site scripting attempt identification
+- ** Traffic Anomaly Detection** - Unusual traffic pattern analysis
+- ** Suspicious User Agents** - Known attack tool identification
+- ** Sensitive Data Exposure** - Credit cards, SSNs, API keys detection
+- ** Unencrypted Communications** - Plain text sensitive data monitoring
 
 ### 3D Visualization Algorithms
 
@@ -292,69 +292,6 @@ dotnet test
 | **Microsoft.Extensions.Configuration** | Latest | Configuration management |
 | **Microsoft.Extensions.Configuration.Binder** | Latest | Configuration binding |
 
-## 🚧 Roadmap
-
-### Phase 1: Core Functionality ✅
-- [x] Packet capture engine
-- [x] Device detection
-- [x] Security analysis
-- [x] Console dashboard
-- [x] Configuration system
-
-### Phase 2: Web Interface 🚧
-- [ ] REST API implementation
-- [ ] Web-based dashboard
-- [ ] Real-time WebSocket updates
-- [ ] 3D visualization frontend
-
-### Phase 3: Advanced Features 📋
-- [ ] Machine learning threat detection
-- [ ] Database persistence
-- [ ] Report generation
-- [ ] Network topology mapping
-- [ ] Performance analytics
-
-### Phase 4: Enterprise Features 📋
-- [ ] Multi-user support
-- [ ] Role-based access control
-- [ ] Integration APIs
-- [ ] Scalability improvements
-- [ ] Cloud deployment options
-
-## 🤝 Contributing
-
-We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.md) for details.
-
-### Development Setup
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests (when test framework is available)
-5. Submit a pull request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- **SharpPcap Team** - Excellent packet capture library
-- **PacketDotNet Contributors** - Comprehensive packet parsing
-- **Npcap Project** - Modern packet capture driver
-- **Microsoft .NET Team** - Powerful development platform
-
-## 📞 Support
-
-- **Issues**: [GitHub Issues](https://github.com/yourusername/NetworkVisualizer3D/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/yourusername/NetworkVisualizer3D/discussions)
-- **Documentation**: [Wiki](https://github.com/yourusername/NetworkVisualizer3D/wiki)
-
----
-
-<div align="center">
-
-**Made with ❤️ for network security professionals and developers**
 
 [⭐ Star this project](https://github.com/yourusername/NetworkVisualizer3D) | [🐛 Report Bug](https://github.com/yourusername/NetworkVisualizer3D/issues) | [💡 Request Feature](https://github.com/yourusername/NetworkVisualizer3D/issues)
 
