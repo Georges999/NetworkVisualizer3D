@@ -1,298 +1,80 @@
-# 🌐 NetworkVisualizer3D - Web-Based Network Visualization
+# NetworkVisualizer3D
 
-[![Node.js](https://img.shields.io/badge/Node.js-18+-green.svg)](https://nodejs.org/)
-[![React](https://img.shields.io/badge/React-18+-blue.svg)](https://reactjs.org/)
-[![Three.js](https://img.shields.io/badge/Three.js-Latest-orange.svg)](https://threejs.org/)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Cross--Platform-lightgrey.svg)](https://nodejs.org/)
+See every connection your computer makes, live, in 3D.
 
-> A modern web-based 3D network visualization tool that discovers and displays network devices and their connections in real-time using Three.js and React.
+![The world view: packets travelling between this computer and hosts around the globe](docs/world.png)
 
-## ✨ Overview
+Each streak is real traffic: amber is arriving, pink is leaving. Everything on screen is measured by your own computer, and what it finds stays there.
 
-NetworkVisualizer3D is a comprehensive network analysis platform that combines advanced packet capture capabilities with intelligent device detection, security threat analysis, and 3D network visualization. Built with .NET 9.0 and leveraging industry-standard libraries like SharpPcap and PacketDotNet, it provides both real-time monitoring and historical analysis capabilities.
+| Apps | Home network |
+|---|---|
+| ![Programs around this computer, each with the hosts it talks to](docs/apps.png) | ![Devices around the router, with the internet above it](docs/home.png) |
 
-### 🎯 Key Highlights
+## Start
 
-- **🔍 Real-time Packet Capture** - Advanced packet interception with multi-interface support
-- **🤖 Intelligent Device Detection** - Automatic classification using MAC OUI database and traffic patterns
-- **🛡️ Security Analysis** - Built-in threat detection for SQL injection, XSS, and suspicious traffic
-- **📊 3D Network Visualization** - Interactive topology mapping with force-directed layouts
-- **⚡ High Performance** - Optimized for high-throughput network environments
-- **🎛️ Interactive Dashboard** - Professional console interface with real-time statistics
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-| Requirement | Version | Notes |
-|-------------|---------|-------|
-| **Windows** | 10/11 | Administrator privileges required |
-| **.NET** | 9.0+ | [Download here](https://dotnet.microsoft.com/download) |
-| **Npcap** | Latest | [Download here](https://npcap.com/) - WinPcap successor |
-
-### Installation
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/yourusername/NetworkVisualizer3D.git
-cd NetworkVisualizer3D
-
-# 2. Build the project
-cd NetworkVisualizer3D.Core
-dotnet restore
-dotnet build
-
-# 3. Run the application
-dotnet run
-```
-
-### First Run
-
-1. **Install Npcap** - Download from [npcap.com](https://npcap.com/) and install with "WinPcap API-compatible Mode" enabled
-2. **Run as Administrator** - Required for packet capture functionality
-3. **Select Network Interface** - Choose from available interfaces in the dashboard
-
-## 🎮 Usage
-
-### Interactive Dashboard
-
-Launch the application to access the professional dashboard interface:
-
-```bash
-dotnet run
-```
+You need [Node.js](https://nodejs.org) 22.18 or newer. On Windows, install [Npcap](https://npcap.com) to see traffic; without it you still see connections.
 
 ```
-========================================
-   NetworkVisualizer3D Dashboard
-========================================
---- Network Capture ---
- 1. Start Network Capture [Status: Stopped]
- 2. Stop Network Capture
- 3. Show Capture Statistics
- 4. List Network Interfaces
---- API Server ---
- 5. Start API Server [Status: Stopped]
- 6. Stop API Server
---- Data Analysis ---
- 7. Show Current Network Snapshot
- 8. Show Configuration
---- System ---
- 0. Exit
-========================================
+npm install
+npm start
 ```
 
-### Command Line Interface
+Your browser opens at http://localhost:4780. The first start takes a few seconds longer while the location database unpacks.
 
-```bash
-# List available network interfaces
-dotnet run interfaces
+To look around without the collector, open http://localhost:4780/?demo, which shows made-up data.
 
-# Start capture on specific interface
-dotnet run capture "Wi-Fi"
+## What it shows
 
-# Show help
-dotnet run help
+- **World.** Where your connections go. Select a host to see which apps use it, how fast it answers, and the route to it.
+- **Apps.** Which program is talking to whom, and how much.
+- **Home network.** The devices around you, and why each was identified the way it was. The list builds itself by listening; press Scan to look actively.
+- **Timeline.** The last ten minutes. Drag to go back, press Space to play. Save a recording from the search menu and drop the file on the window to open it again.
+- **Findings.** Unencrypted connections, programs that accept connections from your network, devices that just joined.
 
-# Demo mode (coming soon)
-dotnet run demo
+| Key | |
+|---|---|
+| `1` `2` `3` | Switch view |
+| `Ctrl K` or `/` | Search apps, hosts, countries, devices and actions |
+| `Space` `L` | Pause or play, back to live |
+| `+` `-` `0` | Zoom, reset the camera |
+| `Esc` | Close or deselect |
+
+## Locations are checked against the speed of light
+
+IP location databases are often wrong, because large services answer from many places at the same address. A server listed in San Francisco that replies to Paris in 3 ms can't be in San Francisco: light in glass needs about 90 ms for that round trip. The app compares every measured reply time with the listed distance. When the location is impossible it says so, and groups the host near you instead of pinning it to a made-up place.
+
+## How it works
+
+```
+adapter ── Npcap/libpcap ── capture thread ── collector ── WebSocket ── web app
+                            sizes, names      + sockets, processes,      three.js,
+                            round trips         locations, devices       React
 ```
 
-## 🏗️ Architecture
-
-### Project Structure
+- `server/capture` reads packets through FFI, so there is nothing to compile. Host names come from DNS answers and from TLS and QUIC handshakes.
+- `server/os` asks the system for sockets, processes and routes, and traces with ICMP.
+- `server/lan` finds and identifies devices with ARP, mDNS, SSDP and NetBIOS.
+- `server/collector.ts` combines all of it and sends changes twice a second.
+- `web/src/scene` draws it. Curves live in a texture, so lines and thousands of packets are placed on the graphics card and stay in step while views change.
+- `shared/types.ts` is the contract between the two halves.
 
 ```
-NetworkVisualizer3D.Core/
-├── 📁 Configuration/           # Application settings
-│   └── AppSettings.cs         # Comprehensive configuration model
-├── 📁 Interfaces/             # Service contracts
-│   ├── INetworkCaptureService.cs
-│   ├── IApiService.cs
-│   └── ILogger.cs
-├── 📁 Models/                 # Data models
-│   └── NetworkModels.cs       # Network entities & enums
-├── 📁 Services/               # Core services
-│   ├── NetworkCaptureService.cs  # Packet capture engine
-│   └── ConsoleLogger.cs          # Logging implementation
-├── 📁 Utils/                  # Utility classes
-│   ├── DeviceTypeDetector.cs     # Device classification
-│   ├── PositionCalculator.cs     # 3D positioning algorithms
-│   └── HttpAnalyzer.cs           # HTTP security analysis
-├── Program.cs                 # Application entry point
-├── appsettings.json          # Configuration file
-└── NetworkVisualizer3D.Core.csproj
+npm run dev      # collector and web app, both reloading, at http://localhost:5173
+npm test
+npm run build    # also checks types
 ```
 
-### Core Components
+`VITE_DEMO=1 npx vite build` makes a static page that only shows demo data, for hosting anywhere.
 
-#### 🔧 NetworkCaptureService
-- **Real-time packet capture** using SharpPcap
-- **Protocol analysis** for TCP, UDP, ICMP, HTTP, DNS
-- **Device discovery** and connection tracking
-- **Security threat detection** with configurable rules
+## Privacy and limits
 
-#### 🎯 DeviceTypeDetector
-- **MAC OUI database** for vendor identification
-- **Traffic pattern analysis** for device classification
-- **IP range detection** for network topology mapping
+- The server listens on this computer only and refuses requests from other websites.
+- Packet contents are never stored or sent on. The capture thread keeps sizes, addresses and host names.
+- The app itself sends: pings to hosts you're already connected to when their distance can't be measured otherwise, reverse name lookups, a short trace toward 1.1.1.1 to estimate where you are, and standard discovery requests on your home network. You can set your location yourself from the search menu.
+- It sees this computer's traffic, not that of other devices.
+- Programs that open and close a connection within a fraction of a second may show up as "Unidentified".
+- Developed and tested on Windows 11. macOS and Linux support is written but only its parsers are tested; capturing there usually needs `sudo`.
 
-#### 🛡️ HttpAnalyzer
-- **Security threat detection** (SQL injection, XSS)
-- **Sensitive data exposure** monitoring
-- **Suspicious user agent** detection
-- **HTTP traffic analysis** with payload inspection
+## Credits
 
-####  PositionCalculator
-- **Force-directed layout** algorithms
-- **Hierarchical positioning** based on device types
-- **3D coordinate calculation** for network visualization
-- **Collision avoidance** and optimal spacing
-
-##  Configuration
-
-### Network Capture Settings
-
-```json
-{
-  "NetworkCapture": {
-    "DefaultInterface": "",
-    "CaptureTimeoutMs": 30000,
-    "SnapshotIntervalMs": 5000,
-    "MaxPacketsPerSnapshot": 10000,
-    "EnableRealTimeCapture": true,
-    "SaveCaptureFiles": true,
-    "CaptureDirectory": "Captures",
-    "FilteredProtocols": ["TCP", "UDP", "ICMP"],
-    "EnableDeepPacketInspection": false,
-    "BufferSizeKB": 1024
-  }
-}
-```
-
-### Visualization Settings
-
-```json
-{
-  "Visualization": {
-    "OutputDirectory": "Visualizations",
-    "EnableRealTimeVisualization": true,
-    "MaxDevicesDisplayed": 100,
-    "MaxConnectionsDisplayed": 500,
-    "EnableAnimations": true,
-    "AnimationSpeedMultiplier": 1.0,
-    "EnableTrafficFlow": true,
-    "DefaultColorScheme": "Protocol",
-    "RefreshIntervalMs": 1000
-  }
-}
-```
-
-### Security Settings
-
-```json
-{
-  "Security": {
-    "RequireAdminPrivileges": true,
-    "EnableEncryption": false,
-    "EnableAuditLogging": true,
-    "TrustedNetworks": [
-      "192.168.0.0/16",
-      "10.0.0.0/8",
-      "172.16.0.0/12"
-    ],
-    "EnableThreatDetection": false,
-    "MaxFailedAttempts": 5,
-    "LockoutDurationMinutes": 15
-  }
-}
-```
-
-##  Features
-
-### Device Detection & Classification
-
-Automatically identifies and classifies network devices:
-
-| Device Type | Detection Method | Examples |
-|-------------|------------------|----------|
-| **Computers** | MAC OUI + Traffic patterns | Desktops, Laptops |
-| **Servers** | IP ranges + Port analysis | Web servers, Database servers |
-| **Network Equipment** | Vendor identification | Routers, Switches, Access Points |
-| **IoT Devices** | Traffic behavior | Smart home devices, Sensors |
-| **Mobile Devices** | MAC patterns + User agents | Phones, Tablets |
-| **Printers** | Protocol analysis | Network printers, Scanners |
-
-### Security Analysis
-
-Built-in threat detection capabilities:
-
-- ** SQL Injection Detection** - Pattern matching for malicious SQL queries
-- ** XSS Attack Prevention** - Cross-site scripting attempt identification
-- ** Traffic Anomaly Detection** - Unusual traffic pattern analysis
-- ** Suspicious User Agents** - Known attack tool identification
-- ** Sensitive Data Exposure** - Credit cards, SSNs, API keys detection
-- ** Unencrypted Communications** - Plain text sensitive data monitoring
-
-### 3D Visualization Algorithms
-
-Advanced positioning and layout algorithms:
-
-- **Force-Directed Layout** - Physics-based node positioning
-- **Hierarchical Positioning** - Device type-based layering
-- **Subnet-Based Clustering** - IP range grouping
-- **Collision Avoidance** - Optimal spacing algorithms
-- **Real-time Updates** - Dynamic position recalculation
-
-## 📊 Statistics & Monitoring
-
-### Real-time Metrics
-
-- **Packets per second** - Live capture rate monitoring
-- **Bytes transferred** - Network throughput analysis
-- **Protocol distribution** - Traffic composition breakdown
-- **Device count** - Active device tracking
-- **Connection analysis** - Active connection monitoring
-- **Security alerts** - Threat detection summary
-
-### Performance Optimization
-
-- **Concurrent processing** - Multi-threaded packet analysis
-- **Memory management** - Efficient buffer handling
-- **Configurable limits** - Adjustable performance parameters
-- **Background processing** - Non-blocking capture operations
-
-## 🛠️ Development
-
-### Building from Source
-
-```bash
-# Clone and build
-git clone https://github.com/yourusername/NetworkVisualizer3D.git
-cd NetworkVisualizer3D/NetworkVisualizer3D.Core
-
-# Restore dependencies
-dotnet restore
-
-# Build project
-dotnet build --configuration Release
-
-# Run tests (when available)
-dotnet test
-```
-
-### Dependencies
-
-| Package | Version | Purpose |
-|---------|---------|---------|
-| **SharpPcap** | Latest | Network packet capture |
-| **PacketDotNet** | Latest | Packet parsing and analysis |
-| **Newtonsoft.Json** | Latest | JSON serialization |
-| **Microsoft.Extensions.Configuration** | Latest | Configuration management |
-| **Microsoft.Extensions.Configuration.Binder** | Latest | Configuration binding |
-
-
-[⭐ Star this project](https://github.com/yourusername/NetworkVisualizer3D) | [🐛 Report Bug](https://github.com/yourusername/NetworkVisualizer3D/issues) | [💡 Request Feature](https://github.com/yourusername/NetworkVisualizer3D/issues)
-
-</div>
+[IP geolocation by DB-IP](https://db-ip.com), CC BY 4.0. Network operators from [ip-location-db](https://github.com/sapics/ip-location-db) (RouteViews and DB-IP). Coastlines from [Natural Earth](https://www.naturalearthdata.com).
