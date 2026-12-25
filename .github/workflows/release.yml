@@ -1,0 +1,37 @@
+name: Windows download
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/package-windows.ts out/NetworkVisualizer3D
+      - name: Check that it starts
+        run: |
+          cp -r out/NetworkVisualizer3D "out/try it"
+          cd "out/try it/app"
+          ./node.exe server/index.ts & pid=$!
+          for i in $(seq 60); do curl -sf http://localhost:4780/ | grep -q '<title>NetworkVisualizer3D' && ok=1 && break; sleep 1; done
+          kill $pid
+          test "$ok" = 1
+      - run: |
+          cd out
+          7z a -mx=7 NetworkVisualizer3D-windows-x64.zip NetworkVisualizer3D
+          sha256sum NetworkVisualizer3D-windows-x64.zip > NetworkVisualizer3D-windows-x64.zip.sha256
+          gh release create "$GITHUB_REF_NAME" NetworkVisualizer3D-windows-x64.zip NetworkVisualizer3D-windows-x64.zip.sha256 --draft --verify-tag --title "NetworkVisualizer3D ${GITHUB_REF_NAME#v}" --notes-file ../docs/release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

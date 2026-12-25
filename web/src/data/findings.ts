@@ -4,7 +4,7 @@ import { place, type Summary } from './model.ts';
 import { bytes, duration } from '../format.ts';
 import type { Selection } from './store.ts';
 
-export interface Finding { id: string; level: 'look' | 'note'; title: string; detail: string; select?: Selection; summary?: Summary }
+export interface Finding { id: string; level: 'look' | 'note'; title: string; detail: string; select?: Selection; summary?: Summary; href?: string }
 
 /** Certificate checks use plain HTTP on purpose; the answers are signed. */
 const SIGNED = /^(ocsp|crl|pki|cacerts|[a-z0-9]+\.[ci]\.lencr)[.\d-]|\.ocsp\.|^c\.pki\.goog$|ctldl\.windowsupdate/;
@@ -20,6 +20,12 @@ export function findings(m: Model): Finding[] {
     const u = [...new Set(a)];
     return u.length > max ? `${u.slice(0, max).join(', ')} and ${u.length - max} more` : u.join(u.length === 2 ? ' and ' : ', ');
   };
+
+  if (m.capture.mode === 'connections' && m.capture.reason?.startsWith('Npcap'))
+    out.push({
+      id: 'npcap', level: 'look', title: 'Install Npcap to see traffic',
+      detail: 'Without it, only connections are visible, not how much moves through them. Opens npcap.com; the app picks it up within a minute.', href: 'https://npcap.com/#download',
+    });
 
   const away = m.awaySummary();
   if (away?.links.length) {

@@ -14,7 +14,9 @@ Each streak is real traffic: amber is arriving, pink is leaving. Everything on s
 
 ## Start
 
-You need [Node.js](https://nodejs.org) 22.18 or newer. On Windows, install [Npcap](https://npcap.com) to see traffic; without it you still see connections.
+**On Windows**, [download the latest version](https://github.com/Georges999/NetworkVisualizer3D/releases/latest), unzip it and double-click `NetworkVisualizer3D.cmd`. Install [Npcap](https://npcap.com) to see traffic; without it you still see connections.
+
+**From source**, you need [Node.js](https://nodejs.org) 22.18 or newer. On Windows, install [Npcap](https://npcap.com) to see traffic; without it you still see connections.
 
 ```
 npm install
@@ -81,6 +83,7 @@ npm run build    # also checks types
 
 ## Privacy and limits
 
+- There is no telemetry. No usage data goes to the author or anyone else.
 - The server listens on this computer only and refuses requests from other websites.
 - Between runs, the app keeps a small file on this computer (`.cache/memory.json`): bytes per app per day and the network operators each app used, for a month; the hardware addresses of devices and routers seen; and names you gave to devices. No sites or IP addresses. Under Data used you can erase it or turn it off, which keeps only the names you typed. The same folder holds program descriptions and icons with their paths (`apps.json`) and your location if you set it yourself (`home.json`).
 - Packet contents are never stored or sent on. The capture thread keeps sizes, addresses and host names.
@@ -88,6 +91,10 @@ npm run build    # also checks types
 - It sees this computer's traffic, not that of other devices.
 - Programs that open and close a connection within a fraction of a second may show up as "Unidentified".
 - Developed and tested on Windows 11. macOS and Linux support is written but only its parsers are tested; capturing there usually needs `sudo`.
+
+## Licence
+
+[MIT](LICENSE).
 
 ## Credits
 

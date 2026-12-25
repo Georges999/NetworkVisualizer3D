@@ -86,7 +86,21 @@ collector.on('message', (m) => {
   }
 });
 
-server.on('error', (e: NodeJS.ErrnoException) => {
+function openBrowser(url: string) {
+  const cmd = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+  return new Promise<void>((done) => { execFile(cmd, [url], () => done()); });
+}
+
+server.on('error', async (e: NodeJS.ErrnoException) => {
+  // Started twice: show the one that is already running.
+  if (e.code === 'EADDRINUSE' && process.argv.includes('--open')) {
+    const url = `http://localhost:${PORT}`, page = await fetch(url).then((r) => r.text(), () => '');
+    if (page.includes('<title>NetworkVisualizer3D</title>')) {
+      console.log(`Already running at ${url}`);
+      await openBrowser(url);
+      process.exit(0);
+    }
+  }
   console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Is NetworkVisualizer3D already running? Set PORT to use another.` : e.message);
   process.exit(1);
 });
@@ -97,10 +111,7 @@ server.listen(PORT, '127.0.0.1', async () => {
   await collector.start();
   const url = `http://localhost:${PORT}`;
   console.log(DEV ? `Collector ready on port ${PORT}` : `NetworkVisualizer3D is running at ${url}`);
-  if (process.argv.includes('--open')) {
-    const [cmd, args] = process.platform === 'win32' ? ['explorer.exe', [url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
-    execFile(cmd as string, args as string[], () => {});
-  }
+  if (process.argv.includes('--open')) void openBrowser(url);
 });
 
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { collector.stop(); setTimeout(() => process.exit(0), 150); });

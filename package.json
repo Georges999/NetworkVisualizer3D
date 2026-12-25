@@ -2,22 +2,18 @@
   "name": "network-visualizer-3d",
   "version": "2.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "dependencies": {
-    "@fontsource-variable/archivo": "^5.3.1",
     "@ip-location-db/asn-mmdb": "^2.3.2026061719",
     "dbip-city-lite": "^1.0.20",
     "koffi": "^3.5.1",
-    "lucide-react": "^1.96.0",
     "maxmind": "^5.1.1",
     "oui-data": "^2.1.89",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "three": "^0.188.0",
-    "ws": "^8.23.4",
-    "zustand": "^5.1.1"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
     "@types/node": "^26.6.12",
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.4",
@@ -27,12 +23,17 @@
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.4.0",
     "concurrently": "^10.1.0",
+    "lucide-react": "^1.96.0",
     "playwright-core": "^1.66.1",
     "pngjs": "^7.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
     "topojson-client": "^3.1.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "world-atlas": "^2.0.2"
+    "world-atlas": "^2.0.2",
+    "zustand": "^5.1.1"
   },
   "scripts": {
     "start": "vite build --logLevel warn && node server/index.ts --open",

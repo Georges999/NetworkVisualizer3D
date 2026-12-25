@@ -24,6 +24,7 @@ export function Header({ engine, moment }: { engine: Engine | null; moment: Mome
       </nav>
       <div className="tools">
         {(source === 'demo' || source === 'recording') && !import.meta.env.VITE_DEMO && <button className="text-button" onClick={openLive}>Go live</button>}
+        {import.meta.env.VITE_DEMO && <a className="text-button get" href="https://github.com/Georges999/NetworkVisualizer3D#start">Get the app</a>}
         {moment.index >= 0 && <Findings rev={moment.rev} />}
         {model.memory && <button className="icon-button" onClick={() => set({ usage: true, selection: null, summary: null })} title="Data used per app" aria-label="Data used per app"><ChartColumn size={18} /></button>}
         <button className="icon-button" onClick={() => set({ palette: true })} title="Search (Ctrl K)" aria-label="Search"><Search size={18} /></button>
@@ -71,8 +72,9 @@ function Findings({ rev }: { rev: number }) {
         <div className="popover">
           {list.length === 0 && <p className="empty">Nothing stands out right now.</p>}
           {list.map((f) => (
-            <button key={f.id} className={`finding level-${f.level}`} disabled={!f.select && !f.summary} onClick={() => {
-              if (f.summary) set({ summary: f.summary });
+            <button key={f.id} className={`finding level-${f.level}`} disabled={!f.select && !f.summary && !f.href} onClick={() => {
+              if (f.href) window.open(f.href, '_blank', 'noreferrer');
+              else if (f.summary) set({ summary: f.summary });
               else if (f.select?.kind === 'device') setView('lan');
               else if (f.select?.kind === 'host' || view === 'lan') setView(f.select?.kind === 'host' ? 'world' : 'apps');
               select(f.select ?? null);

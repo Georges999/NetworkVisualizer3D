@@ -57,6 +57,7 @@ nav button[aria-pressed='true'] { background: var(--raise); color: var(--chalk);
 .icon-button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; color: var(--mist); flex: none; }
 .icon-button:hover, .text-button:hover:not(:disabled) { background: var(--raise); color: var(--chalk); }
 .text-button { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 8px; font-weight: 520; white-space: nowrap; }
+a.text-button { text-decoration: none; color: inherit; } .get { background: var(--chalk); color: var(--abyss); margin-right: 4px; } .get:hover { background: #fff !important; color: var(--abyss) !important; }
 .text-button:disabled { color: var(--mist); }
 .count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--signal); color: var(--abyss); font-size: 12px; font-weight: 650; text-align: center; }
 
