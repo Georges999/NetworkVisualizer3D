@@ -2,6 +2,8 @@
 
 See every connection your computer makes, live, in 3D.
 
+[Try the demo](https://georges999.github.io/NetworkVisualizer3D/) in your browser, with made-up data.
+
 ![The world view: packets travelling between this computer and hosts around the globe](docs/world.png)
 
 Each streak is real traffic: amber is arriving, pink is leaving. Everything on screen is measured by your own computer, and what it finds stays there.
