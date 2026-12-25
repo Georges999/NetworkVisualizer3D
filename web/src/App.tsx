@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { model, onFrame, openRecording, send, useStore, goTo, togglePlay, type Selection } from './data/store.ts';
+import { model, onFrame, openRecording, send, useStore, goTo, toggleMeasuring, togglePlay, type Selection } from './data/store.ts';
 import { hostPosition, buildScene, edgeRate, flowByEdge, type SceneNode } from './scene/layout.ts';
 import { Engine } from './scene/engine.ts';
 import { Header } from './ui/Header.tsx';
@@ -7,8 +7,12 @@ import { useMoment } from './ui/hooks.ts';
 import { AppIcon, DeviceIcon } from './ui/icons.tsx';
 import { Inspector } from './ui/Inspector.tsx';
 import { Palette } from './ui/Palette.tsx';
+import { Picture } from './ui/Picture.tsx';
+import { Summary } from './ui/Summary.tsx';
+import { EVERYWHERE_KM } from './data/physics.ts';
 import { SideList } from './ui/SideList.tsx';
 import { Timeline } from './ui/Timeline.tsx';
+import { Usage } from './ui/Usage.tsx';
 import { Welcome } from './ui/Welcome.tsx';
 
 const same = (a: Selection, b: Selection) => a?.kind === b?.kind && a?.id === b?.id;
@@ -24,7 +28,7 @@ export function App() {
   const [engine, setEngine] = useState<Engine | null>(null);
   const [broken, setBroken] = useState(false);
   const moment = useMoment();
-  const { view, selection, hover, source, settingHome, palette, notice, set } = useStore();
+  const { view, selection, hover, source, settingHome, palette, notice, summary, ambient, picture, usage, set } = useStore();
   const ready = moment.index >= 0;
 
   useEffect(() => {
@@ -58,6 +62,7 @@ export function App() {
   useEffect(() => {
     if (!engine || !ready) return;
     engine.setView(view);
+    engine.now = moment.frame!.t;
     engine.setScene(scene, (id) => edgeRate(id, moment.rates, selection));
   }, [engine, scene, moment, view, ready, selection]);
 
@@ -77,6 +82,11 @@ export function App() {
   }, [engine, selection, view]);
   useEffect(() => { lastView.current = view; }, [view]);
 
+  const limit = selection?.kind === 'host' ? model.reach(selection.id)?.limitKm : undefined;
+  useEffect(() => { engine?.setReach(null); }, [engine, selection]);
+  useEffect(() => { if (engine && limit !== undefined && limit < EVERYWHERE_KM) engine.setReach(model.self.geo, limit); }, [engine, selection, limit]);
+  useEffect(() => { engine?.setAmbient(ambient); }, [engine, ambient]);
+
   useEffect(() => {
     if (!engine) return;
     const node = scene.nodes.find((n) => n.select && same(n.select, hover));
@@ -88,12 +98,14 @@ export function App() {
     if (!engine) return;
     const update = () => {
       const w = innerWidth, wide = w > 860;
-      engine.setInsets(wide ? { left: 296, right: selection ? 348 : 0, top: 60, bottom: 96 } : { left: 0, right: 0, top: 100, bottom: selection ? innerHeight * 0.48 + 60 : innerHeight * 0.26 + 72 });
+      const open = selection || summary || usage;
+      if (ambient) engine.setInsets({ left: 0, right: 0, top: 0, bottom: 0 });
+      else engine.setInsets(wide ? { left: 296, right: open ? 348 : 0, top: 60, bottom: 96 } : { left: 0, right: 0, top: 100, bottom: open ? innerHeight * 0.48 + 60 : innerHeight * 0.26 + 72 });
     };
     update();
     addEventListener('resize', update);
     return () => removeEventListener('resize', update);
-  }, [engine, selection]);
+  }, [engine, selection, summary, usage, ambient]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -101,17 +113,23 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return set({ palette: !s.palette }); }
       if (e.key === 'Escape') {
         if (s.palette) return set({ palette: false });
+        if (s.picture) return set({ picture: false });
+        if (s.ambient) return set({ ambient: false });
         if (s.settingHome) return set({ settingHome: false });
+        if (s.summary && !s.selection) return set({ summary: null });
+        if (s.usage && !s.selection) return set({ usage: false });
         return set({ selection: null, notice: null });
       }
       const el = e.target as HTMLElement;
-      if (e.ctrlKey || e.metaKey || e.altKey || s.palette || el.matches('input, textarea')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || s.palette || s.picture || el.matches('input, textarea')) return;
       if (e.key === '1') s.setView('world');
       else if (e.key === '2') s.setView('apps');
       else if (e.key === '3') s.setView('lan');
       else if (e.key === '/') { e.preventDefault(); set({ palette: true }); }
       else if (e.key === ' ' && !el.matches('button')) { e.preventDefault(); togglePlay(); }
       else if (e.key === 'l') goTo(null);
+      else if (e.key === 'm') toggleMeasuring();
+      else if (e.key === 'f') set({ ambient: !s.ambient });
       else if (e.key === '+' || e.key === '=') engine?.zoom(0.75);
       else if (e.key === '-') engine?.zoom(1.33);
       else if (e.key === '0') engine?.reset();
@@ -125,7 +143,7 @@ export function App() {
 
   return (
     <div
-      className="shell" data-view={view}
+      className="shell" data-view={view} data-ambient={ambient || undefined}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) void openRecording(f); }}
     >
@@ -135,9 +153,13 @@ export function App() {
       <Header engine={engine} moment={moment} />
       {ready && <SideList moment={moment} />}
       {ready && selection && <Inspector moment={moment} selection={selection} />}
+      {ready && !selection && summary && <Summary data={summary} />}
+      {ready && !selection && !summary && usage && <Usage />}
       {ready && <Timeline moment={moment} />}
       {!ready && <Welcome />}
       {palette && <Palette moment={moment} engine={engine} />}
+      {picture && engine && <Picture engine={engine} />}
+      {ambient && <button className="leave" onClick={() => set({ ambient: false })}>Show panels (Esc)</button>}
       {settingHome && <div className="banner" role="status">Click the globe where you are. <button onClick={() => set({ settingHome: false })}>Cancel</button></div>}
       {notice && <div className="banner" role="alert">{notice} <button onClick={() => set({ notice: null })}>Dismiss</button></div>}
     </div>

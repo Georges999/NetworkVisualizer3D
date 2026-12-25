@@ -13,6 +13,9 @@ export function distanceKm(a: Geo, b: Geo): number {
   return 2 * EARTH_KM * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** Beyond this, light could have reached anywhere on Earth and back. */
+export const EVERYWHERE_KM = Math.PI * EARTH_KM - SLACK_KM;
+
 export interface Reach { km: number; fastestMs: number; possible: boolean; limitKm?: number }
 
 /** Could a host at `there` really answer in `rtt` ms? */

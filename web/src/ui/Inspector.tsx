@@ -1,8 +1,9 @@
-import { Route, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Check, Copy as CopyIcon, Route, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Link } from '../../../shared/types.ts';
 import { ago, bytes, km, ms, rate } from '../format.ts';
 import { place } from '../data/model.ts';
+import { EVERYWHERE_KM } from '../data/physics.ts';
 import { model, send, useStore, type Selection } from '../data/store.ts';
 import { AppIcon, DeviceIcon, deviceLabel } from './icons.tsx';
 import type { Moment } from './hooks.ts';
@@ -32,6 +33,29 @@ export function Inspector({ moment, selection }: { moment: Moment; selection: No
 function Title({ icon, name, children }: { icon?: ReactNode; name: string; children?: ReactNode }) {
   return <div className="title">{icon}<div><h2>{name}</h2>{children && <p>{children}</p>}</div></div>;
 }
+/** Text with a button that copies it. */
+function Copy({ text, children }: { text: string; children?: ReactNode }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 1500); return () => clearTimeout(t); }, [done]);
+  return (
+    <span className="copy">{children ?? text}
+      <button onClick={() => void navigator.clipboard?.writeText(text).then(() => setDone(true), () => {})} aria-label={done ? 'Copied' : `Copy ${text}`} title={done ? 'Copied' : 'Copy'}>{done ? <Check size={13} /> : <CopyIcon size={13} />}</button>
+    </span>
+  );
+}
+
+/** The device's name, which can be changed when there is a hardware address to remember it by. */
+function Rename({ mac, name, renamed }: { mac: string; name: string; renamed?: boolean }) {
+  const [text, setText] = useState<string | null>(null);
+  if (text === null) return <button className="link" onClick={() => setText(renamed ? name : '')}>{renamed ? 'Change name' : 'Give it a name'}</button>;
+  return (
+    <form className="rename" onSubmit={(e) => { e.preventDefault(); send({ type: 'rename', mac, name: text }); setText(null); }}>
+      <input autoFocus maxLength={40} value={text} placeholder={name} aria-label="Device name" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setText(null); } }} />
+      <button className="link">Save</button>
+    </form>
+  );
+}
+
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return <dl>{rows.map(([k, v]) => v !== undefined && v !== '' && v !== null && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 }
@@ -101,16 +125,18 @@ function AppDetails({ id, moment }: { id: string; moment: Moment }) {
   const links = moment.links.filter((l) => l.app === id);
   const match = useMemo(() => (a: string) => a === id, [id]);
   const listening = model.listeners.filter((l) => l.app === id && l.exposed);
+  const date = new Date().toLocaleDateString('sv'), today = model.memory?.days.find((d) => d.day === date)?.apps, todayUsed = app && today && Object.hasOwn(today, app.name) ? today[app.name] : undefined;
   const countries = new Set(links.filter((l) => model.reach(l.ip)?.possible).map((l) => model.hosts.get(l.ip)?.geo?.country).filter(Boolean));
   return (
     <>
       <Title icon={<AppIcon app={app} size={36} />} name={app?.name ?? id}>{app?.exe}</Title>
       <Flow moment={moment} match={match} links={links} />
       <Facts rows={[
+        ['Today', todayUsed && bytes(todayUsed[0] + todayUsed[1])],
         ['Open connections', links.reduce((s, l) => s + l.open, 0)],
         ['Countries', countries.size ? [...countries].slice(0, 6).join(', ') + (countries.size > 6 ? ` and ${countries.size - 6} more` : '') : undefined],
         ['Accepts connections on', listening.length ? listening.slice(0, 6).map((l) => (l.service ? `${l.service} (${l.port})` : l.port)).join(', ') : undefined],
-        ['Location on disk', app?.path && <span className="path">{app.path}</span>],
+        ['Location on disk', app?.path && <Copy text={app.path}><span className="path">{app.path}</span></Copy>],
       ]} />
       <Links links={links} by="host" moment={moment} />
     </>
@@ -129,8 +155,8 @@ function HostDetails({ ip, moment }: { ip: string; moment: Moment }) {
       <Flow moment={moment} match={match} links={links} />
       {r && rtt !== undefined && <Distance {...r} rtt={rtt} listed={place(h.geo)} />}
       <Facts rows={[
-        ['Address', ip],
-        ['Host name', h.name && <>{h.name} <small>{NAME_SOURCE[h.nameFrom!]}</small></>],
+        ['Address', <Copy text={ip} />],
+        ['Host name', h.name && <Copy text={h.name}>{h.name} <small>{NAME_SOURCE[h.nameFrom!]}</small></Copy>],
         ['Network', h.org && `${h.org}${h.asn ? ` (AS${h.asn})` : ''}`],
         ['Service', [...new Set(links.map((l) => l.service))].join(', ')],
         ['Last active', links.length ? ago((moment.frame?.t ?? Date.now()) - Math.max(...links.map((l) => l.last))) : undefined],
@@ -163,18 +189,19 @@ function HostDetails({ ip, moment }: { ip: string; moment: Moment }) {
 /** Compares the measured round trip with the fastest one physics allows. */
 function Distance({ km: d, fastestMs, possible, rtt, limitKm, listed }: { km: number; fastestMs: number; possible: boolean; rtt: number; limitKm?: number; listed: string }) {
   if (!possible)
-    return <p className="note">Listed in {listed}, {km(d)} away. But it answers in {ms(rtt)}, and light in fibre needs {ms(fastestMs)} to get there and back. The server is really within about {km(Math.max(100, limitKm!))} of you.</p>;
-  const share = Math.min(1, fastestMs / rtt);
+    return <p className="note">Listed in {listed}, {km(d)} away. But it answers in {ms(rtt)}, and light in fibre needs {ms(fastestMs)} to get there and back. The server is really within about {km(Math.max(100, limitKm!))} of you: somewhere inside the circle on the globe.</p>;
+  const share = Math.min(1, fastestMs / rtt), anywhere = limitKm! >= EVERYWHERE_KM;
   return (
     <div className="distance">
       <div className="flow-row"><span>Round trip</span><b>{ms(rtt)}</b><span>{km(d)}</span></div>
       <div className="bar" role="img" aria-label={`Light takes ${ms(fastestMs)} of the ${ms(rtt)}`}><i style={{ width: `${Math.max(1, share * 100)}%` }} /></div>
-      <p>Light in fibre needs at least {ms(fastestMs)}. The rest is detours and equipment.</p>
+      <p>Light in fibre needs at least {ms(fastestMs)}. The rest is detours and equipment. {anywhere ? 'In that time it could have reached anywhere on Earth.' : 'The circle on the globe is as far as it could have gone.'}</p>
     </div>
   );
 }
 
 function DeviceDetails({ ip, moment }: { ip: string; moment: Moment }) {
+  const source = useStore((s) => s.source);
   const d = model.devices.find((x) => x.ip === ip), links = moment.all.filter((l) => l.ip === ip && l.app !== 'nv3d');
   const match = useMemo(() => (a: string, x: string) => x === ip && a !== 'nv3d', [ip]);
   if (!d) return <><Title name={model.hostName(ip)}>{ip}</Title><Flow moment={moment} match={match} links={links} /><Links links={links} by="app" moment={moment} /></>;
@@ -182,13 +209,14 @@ function DeviceDetails({ ip, moment }: { ip: string; moment: Moment }) {
   return (
     <>
       <Title icon={<span className="device-icon"><DeviceIcon type={d.type} size={24} /></span>} name={d.self ? 'This computer' : d.name ?? d.vendor ?? d.ip}>{deviceLabel(d.type)}{!d.online && ', offline'}</Title>
+      {d.mac && !d.self && source === 'live' && <p className="under"><Rename key={d.mac} mac={d.mac} name={d.name ?? ''} renamed={d.renamed} /></p>}
       {d.evidence.length > 0 && !d.self && <div className="note"><b>Why we think so</b><ul>{d.evidence.map((e) => <li key={e}>{e}</li>)}</ul></div>}
       {!d.self && links.length > 0 && <Flow moment={moment} match={match} links={links} />}
       <Facts rows={[
         ['Name', d.self ? model.self.hostname : undefined],
         ['System', d.self ? model.self.os : undefined],
-        ['Address', d.ip],
-        ['Hardware address', d.mac && `${d.mac}${d.privateMac ? ' (private)' : ''}`],
+        ['Address', <Copy text={d.ip} />],
+        ['Hardware address', d.mac && <Copy text={d.mac}>{d.mac}{d.privateMac && ' (private)'}</Copy>],
         ['Made by', d.vendor], ['Model', d.model],
         ['Offers', d.services.join(', ')],
         ['Response time', d.rtt !== undefined && !d.self ? ms(d.rtt) : undefined],

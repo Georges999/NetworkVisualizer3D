@@ -51,6 +51,12 @@ export class Processes {
     return app;
   }
 
+  /** False while a program's own description, and so its name, is still being read. */
+  named(id: string): boolean {
+    const a = this.apps.get(id);
+    return !a?.path || process.platform !== 'win32' || Object.hasOwn(this.details, a.path);
+  }
+
   /** App for traffic whose owner can't be determined. */
   unknown(remotePort: number): string {
     // Name lookups use sockets that close within milliseconds, usually before their owner can be read.

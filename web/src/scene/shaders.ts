@@ -113,7 +113,7 @@ void main() {
 }`;
 export const globeFragment = /* glsl */ `
 uniform sampler2D uMap; uniform vec3 uSun; uniform float uOpacity;
-uniform vec3 uAbyss, uDeep, uShoal, uLand, uCoast;
+uniform vec3 uAbyss, uDeep, uShoal, uLand, uCoast, uHome; uniform float uReach, uReachOn;
 varying vec3 vN; varying vec3 vView; varying vec3 vWorldN;
 float iso(float d, float at, float w) { return 1.0 - smoothstep(0.0, w, abs(d - at)); }
 void main() {
@@ -146,6 +146,10 @@ void main() {
 
   float day = smoothstep(-0.12, 0.22, dot(n, uSun));
   c *= mix(0.5, 1.12, day);
+  // How far light could have gone: beyond the circle is out of reach, with a soft edge for uncertainty.
+  float km = acos(clamp(dot(n, uHome), -1.0, 1.0)) * 6371.0;
+  c *= 1.0 - 0.58 * uReachOn * smoothstep(uReach, uReach + 400.0, km);
+  c += uCoast * uReachOn * (iso(km, uReach, max(fwidth(km), 1.0) * 1.8) * 0.9 + 0.16 * smoothstep(uReach * 0.55, uReach, km) * step(km, uReach));
   float facing = max(dot(normalize(vWorldN), vView), 0.0);
   c = mix(c, uCoast * 0.55, pow(1.0 - facing, 3.5) * 0.55);
   gl_FragColor = vec4(c, uOpacity);

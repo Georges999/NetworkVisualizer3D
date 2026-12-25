@@ -151,3 +151,28 @@ test('playback: End stops, play restarts a recording, and a quick unpause return
   togglePlay();
   assert.deepEqual(at(), [null, false]);
 });
+
+test('sums up a stretch and tells new contacts from old ones', () => {
+  const a = (n: number) => [n, 1, 1, 1] as [number, number, number, number];
+  const frames = Array.from({ length: 60 }, (_, i) => ({ t: 1e6 + i * 500, dt: 500, act: { 'app|1.1.1.1': a(10), ...(i >= 40 && { 'app|2.2.2.2': a(100), 'nv3d|3.3.3.3': a(9) }) }, open: [] }));
+  const m = small([], [], frames), s = m.span(1e6 + 45 * 500, 1e6 + 30 * 500);
+  assert.equal(s.from, 1e6 + 15000);
+  assert.ok(s.hasBefore);
+  assert.deepEqual(s.links.map((l) => [l.ip, l.down, l.fresh]), [['1.1.1.1', 150, false], ['2.2.2.2', 600, true]]);
+  assert.equal(s.links[1].slots.reduce((x, y) => x + y), 606);
+  assert.equal(m.span(0, 1e6 + 1000).hasBefore, false, 'nothing is known before the history begins');
+});
+
+test('a recording for sharing holds no addresses, names or exact place', async () => {
+  const { readRecording, redact, writeRecording } = await import('../web/src/data/recording.ts');
+  const m = demo();
+  m.self = { ...m.self, hostname: 'SECRET-PC', geo: { lat: 44.4321, lon: -73.57, city: 'Secretville' } };
+  m.apps.get('browser')!.path = 'C:\\Users\\secret\\app.exe';
+  const text = writeRecording(redact(m.toHello()));
+  assert.ok(!/secret|203\.0\.113|192\.168|02:00:5e|\.example|Maya|44\.4/i.test(text), text.match(/.{40}(secret|203\.0\.113|192\.168|02:00:5e|\.example|Maya|44\.4).{20}/i)?.[0]);
+  const back = readRecording(text);
+  assert.equal(back.history.length, m.frames.length);
+  assert.equal(back.snapshot.links.length, m.links.size);
+  const id = Object.keys(back.history.at(-1)!.act)[0];
+  assert.ok(back.snapshot.links.some((l) => l.id === id), 'activity still matches its link');
+});

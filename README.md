@@ -28,20 +28,31 @@ To look around without the collector, open http://localhost:4780/?demo, which sh
 - **World.** Where your connections go. Select a host to see which apps use it, how fast it answers, and the route to it.
 - **Apps.** Which program is talking to whom, and how much.
 - **Home network.** The devices around you, and why each was identified the way it was. The list builds itself by listening; press Scan to look actively.
-- **Timeline.** The last ten minutes. Drag to go back, press Space to play. Save a recording from the search menu and drop the file on the window to open it again.
-- **Findings.** Unencrypted connections, programs that accept connections from your network, devices that just joined.
+- **Timeline.** The last ten minutes. Click to go back, press Space to play. Save a recording from the search menu and drop the file on the window to open it again.
+- **What happened?** Drag across the timeline, or press M, open an app, and press M again. You get the apps, hosts, countries and amounts in that stretch, in order of contact.
+- **While you were away.** After five minutes or more without keyboard or mouse input, a report of what your computer did meanwhile (Windows only).
+- **Data used.** Totals per app for today, 7 days or 30 days.
+- **Findings.** Unencrypted connections, programs that accept connections from your network, devices never seen before (after a day on that network), and, after a week of learning, apps that use a network operator for the first time.
+- **Sharing.** Save a picture, with names hidden unless you ask for them, or a recording without addresses, host names or device names. App names and server cities remain in it.
+- **Watching.** Press F to hide the panels, and turn on sound from the search menu to hear your traffic.
 
 | Key | |
 |---|---|
 | `1` `2` `3` | Switch view |
 | `Ctrl K` or `/` | Search apps, hosts, countries, devices and actions |
 | `Space` `L` | Pause or play, back to live |
+| `M` | Measure what happens next, then stop |
+| `F` | Hide the panels |
 | `+` `-` `0` | Zoom, reset the camera |
 | `Esc` | Close or deselect |
 
 ## Locations are checked against the speed of light
 
 IP location databases are often wrong, because large services answer from many places at the same address. A server listed in San Francisco that replies to Paris in 3 ms can't be in San Francisco: light in glass needs about 90 ms for that round trip. The app compares every measured reply time with the listed distance. When the location is impossible it says so, and groups the host near you instead of pinning it to a made-up place.
+
+Select a host and a circle spreads over the globe, stopping where light could have got to in the time the host took to answer:
+
+![A host listed in San Francisco, with a small circle around Montreal showing that it can't be there](docs/reach.png)
 
 ## How it works
 
@@ -69,6 +80,7 @@ npm run build    # also checks types
 ## Privacy and limits
 
 - The server listens on this computer only and refuses requests from other websites.
+- Between runs, the app keeps a small file on this computer (`.cache/memory.json`): bytes per app per day and the network operators each app used, for a month; the hardware addresses of devices and routers seen; and names you gave to devices. No sites or IP addresses. Under Data used you can erase it or turn it off, which keeps only the names you typed. The same folder holds program descriptions and icons with their paths (`apps.json`) and your location if you set it yourself (`home.json`).
 - Packet contents are never stored or sent on. The capture thread keeps sizes, addresses and host names.
 - The app itself sends: pings to hosts you're already connected to when their distance can't be measured otherwise, reverse name lookups, a short trace toward 1.1.1.1 to estimate where you are, and standard discovery requests on your home network. You can set your location yourself from the search menu.
 - It sees this computer's traffic, not that of other devices.

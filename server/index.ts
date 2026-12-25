@@ -69,6 +69,9 @@ wss.on('connection', (ws: WebSocket) => {
     else if (m?.type === 'trace' && typeof m.ip === 'string') void collector.trace(m.ip);
     else if (m?.type === 'setHome' && Math.abs(m.lat) <= 90 && Math.abs(m.lon) <= 180) collector.setHome(Number(m.lat), Number(m.lon));
     else if (m?.type === 'clearHome') collector.clearHome();
+    else if (m?.type === 'rename' && typeof m.mac === 'string' && typeof m.name === 'string') collector.rename(m.mac, m.name);
+    else if (m?.type === 'forget') collector.forget();
+    else if (m?.type === 'remember' && typeof m.on === 'boolean') collector.remember(m.on);
   });
 });
 

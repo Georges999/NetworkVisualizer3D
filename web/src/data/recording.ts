@@ -1,5 +1,5 @@
 /** Reads recording files. They may come from anyone, so every field is rebuilt rather than trusted. */
-import { HISTORY_FRAMES, type Activity, type App, type Device, type Frame, type Geo, type Host, type Link, type Listener, type ServerMessage } from '../../../shared/types.ts';
+import { HISTORY_FRAMES, type Activity, type App, type Away, type Device, type Frame, type Geo, type Host, type Link, type Listener, type ServerMessage } from '../../../shared/types.ts';
 
 export type Hello = Extract<ServerMessage, { type: 'hello' }>;
 const FORMAT = 'nv3d-recording';
@@ -18,8 +18,47 @@ function geo(v: unknown): Geo | undefined {
   return lat === undefined || lon === undefined ? undefined : { lat, lon, city: str(g.city), country: str(g.country), cc: str(g.cc) };
 }
 
+function away(v: unknown): Away | undefined {
+  const a = obj(v), from = num(a.from), to = num(a.to);
+  if (from === undefined || to === undefined || to <= from) return;
+  const links: Away['links'] = {};
+  for (const [id, b] of Object.entries(obj(a.links)).slice(0, MAX_ITEMS))
+    if (Array.isArray(b) && id.includes('|') && id.length < 600) links[id] = [num(b[0]) ?? 0, num(b[1]) ?? 0];
+  return { from, to, links };
+}
+
 export function writeRecording(hello: ServerMessage): string {
   return JSON.stringify({ format: FORMAT, version: 1, hello });
+}
+
+/**
+ * A copy that is safer to share: no addresses, host names, device names, file paths or exact location.
+ * App names, network operators, cities and amounts stay.
+ */
+export function redact(hello: Hello): Hello {
+  const s = hello.snapshot, ips = new Map<string, string>();
+  const ip = (real: string) => {
+    let fake = ips.get(real);
+    if (!fake) ips.set(real, (fake = `host-${ips.size + 1}`));
+    return fake;
+  };
+  const link = (id: string) => { const cut = id.lastIndexOf('|'); return `${id.slice(0, cut)}|${ip(id.slice(cut + 1))}`; };
+  // Reply times to known cities would give the location away again, so they go too.
+  const coarse = (v: number) => Math.round(v / 5) * 5;
+  return {
+    type: 'hello',
+    history: hello.history.map((f) => ({ ...f, act: Object.fromEntries(Object.entries(f.act).map(([id, a]) => [link(id), a])), open: f.open.map(link) })),
+    snapshot: {
+      t: s.t, started: s.started, demo: s.demo, scan: s.scan,
+      self: { hostname: '', os: s.self.os, ip: ip(s.self.ip), geo: { lat: coarse(s.self.geo.lat), lon: coarse(s.self.geo.lon) }, geoFrom: 'timezone' },
+      capture: { mode: s.capture.mode, dropped: s.capture.dropped },
+      apps: s.apps.map(({ id, name, icon }) => ({ id, name, icon })),
+      hosts: s.hosts.map((h) => ({ ip: ip(h.ip), kind: h.kind, geo: h.geo, asn: h.asn, org: h.org })),
+      links: s.links.map(({ rtt: _, ...l }) => ({ ...l, id: link(l.id), ip: ip(l.ip) })),
+      devices: s.devices.map((d) => ({ ip: ip(d.ip), type: d.type, evidence: [], services: [], first: d.first, last: d.last, online: d.online, self: d.self, gateway: d.gateway })),
+      listeners: [],
+    },
+  };
 }
 
 /** Throws when the file isn't a usable recording. */
@@ -45,6 +84,7 @@ export function readRecording(text: string): Hello {
       },
       capture: { mode: oneOf(c.mode, ['packets', 'connections'] as const, 'packets'), adapter: str(c.adapter), dropped: num(c.dropped) ?? 0 },
       scan: { running: false, done: 0, total: 0 },
+      away: away(s.away),
       apps: list(s.apps, (a): App | null => {
         const id = str(a.id), icon = typeof a.icon === 'string' && /^data:image\/png;base64,[a-z0-9+/=]+$/i.test(a.icon) ? a.icon : undefined;
         return id ? { id, name: str(a.name) || id, exe: str(a.exe), path: str(a.path), icon } : null;

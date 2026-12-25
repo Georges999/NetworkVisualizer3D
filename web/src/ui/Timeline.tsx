@@ -1,15 +1,16 @@
-import { Pause, Play } from 'lucide-react';
+import { Pause, Play, Square, Timer } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { HISTORY_FRAMES } from '../../../shared/types.ts';
 import { clock, rate } from '../format.ts';
-import { goTo, model, togglePlay, useStore } from '../data/store.ts';
+import { goTo, model, toggleMeasuring, togglePlay, useStore } from '../data/store.ts';
 import { COLOR } from '../palette.ts';
 import type { Moment } from './hooks.ts';
 
-/** Ten minutes of traffic, received above the line and sent below. Drag to look back. */
+/** Ten minutes of traffic, received above the line and sent below. Click to look back, drag to sum up a stretch. */
 export function Timeline({ moment }: { moment: Moment }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { cursor, playing, source } = useStore();
+  const { cursor, playing, source, summary, measuring, set } = useStore();
+  const drag = useRef<{ x: number; t: number; mode: 'press' | 'scrub' | 'range' } | null>(null);
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
   const n = model.frames.length;
@@ -62,6 +63,11 @@ export function Timeline({ moment }: { moment: Moment }) {
     const r = canvas.current!.getBoundingClientRect();
     return Math.round(n - 1 - ((r.right - e.clientX) / r.width) * (span - 1));
   };
+  const seek = (i: number) => goTo(i >= n - 2 && source !== 'recording' ? null : i, false);
+  const time = (i: number) => model.frames[Math.max(0, Math.min(n - 1, i))].t;
+  /** The marked stretch, as positions along the track. */
+  const span0 = summary?.kind === 'span' ? [summary.from, summary.to] : measuring !== null ? [measuring, moment.frame?.t ?? measuring] : null;
+  const mark = span0 && [Math.min(...span0), Math.max(...span0)].map((t) => { const i = model.frames.findIndex((f) => f.t >= t); return i < 0 ? n - 1 : i; });
   const x = (i: number) => `${100 - ((n - 1 - i) / (span - 1)) * 100}%`;
   const total = moment.rates.total, measured = model.capture.mode === 'packets';
   const speed = (v: number) => measured ? <b>{rate(v)}</b> : <b className="unknown">Not measured</b>;
@@ -72,6 +78,9 @@ export function Timeline({ moment }: { moment: Moment }) {
       <button className="icon-button play" onClick={togglePlay} aria-label={cursor === null ? 'Pause' : playing ? 'Pause' : 'Play'} title="Pause or play (Space)">
         {cursor === null || playing ? <Pause size={18} /> : <Play size={18} />}
       </button>
+      <button className="icon-button play" onClick={toggleMeasuring} aria-pressed={measuring !== null} aria-label={measuring === null ? 'Measure what happens next' : 'Stop measuring'} title={measuring === null ? 'Measure what happens next (M)' : 'Stop and show what happened (M)'}>
+        {measuring === null ? <Timer size={18} /> : <Square size={14} fill="currentColor" />}
+      </button>
       <div className="totals">
         <span className="down" title="Receiving"><i>↓ <span>Received</span></i>{speed(total[0])}</span>
         <span className="up" title="Sending"><i>↑ <span>Sent</span></i>{speed(total[1])}</span>
@@ -79,8 +88,21 @@ export function Timeline({ moment }: { moment: Moment }) {
       <div
         className="track" role="slider" tabIndex={0} aria-label="Timeline" aria-valuemin={0} aria-valuemax={Math.max(0, n - 1)} aria-valuenow={cursor ?? n - 1}
         aria-valuetext={cursor === null ? 'Live' : clock(model.frames[cursor]?.t ?? 0)}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); const i = indexAt(e); goTo(i >= n - 2 && source !== 'recording' ? null : i, false); }}
-        onPointerMove={(e) => { const i = indexAt(e); setHover(i); if (e.buttons) goTo(i >= n - 2 && source !== 'recording' ? null : i, false); }}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          const i = indexAt(e), px = width / (span - 1);
+          drag.current = { x: e.clientX, t: time(i), mode: cursor !== null && Math.abs(i - cursor) * px < 9 ? 'scrub' : 'press' };
+        }}
+        onPointerMove={(e) => {
+          const i = indexAt(e), d = drag.current;
+          setHover(i);
+          if (!d) return;
+          if (d.mode === 'press' && measuring === null && Math.abs(e.clientX - d.x) > (e.pointerType === 'mouse' ? 5 : 12)) { d.mode = 'range'; set({ selection: null }); }
+          if (d.mode === 'scrub') seek(i);
+          else if (d.mode === 'range') set({ summary: model.span(d.t, time(i)) });
+        }}
+        onPointerUp={(e) => { if (drag.current?.mode === 'press') seek(indexAt(e)); drag.current = null; }}
+        onPointerCancel={() => { drag.current = null; }}
         onPointerLeave={() => setHover(null)}
         onKeyDown={(e) => {
           const d = { ArrowLeft: -4, ArrowRight: 4, PageUp: -60, PageDown: 60 }[e.key];
@@ -89,6 +111,7 @@ export function Timeline({ moment }: { moment: Moment }) {
           if (e.key === 'End') goTo(source === 'recording' ? n - 1 : null);
         }}
       >
+        {mark && <span className="mark" style={{ left: `max(0%, ${x(mark[0])})`, right: `calc(100% - ${x(mark[1])})` }} />}
         <canvas ref={canvas} />
         {shown !== null && <span className="tip" style={{ left: `clamp(32px, ${x(shown)}, calc(100% - 32px))` }}>{clock(model.frames[shown].t)}</span>}
         {cursor !== null && <span className="cursor" style={{ left: x(cursor) }} />}

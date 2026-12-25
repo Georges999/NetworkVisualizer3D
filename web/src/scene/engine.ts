@@ -98,6 +98,8 @@ export class Engine {
   /** Label elements by node ID, positioned here every frame. */
   readonly labels = new Map<string, HTMLElement>();
   private labelCheck = 0;
+  /** The moment in view, for day and night. */
+  now = Date.now();
   /** While true, a click on the globe reports a position instead of selecting. */
   pickingPlace = false;
 
@@ -176,6 +178,7 @@ export class Engine {
       uniforms: {
         uMap: { value: map }, uSun: { value: new THREE.Vector3(...sunDirection(Date.now())) }, uOpacity: { value: 1 },
         uAbyss: u(COLOR.abyss), uDeep: u(COLOR.deep), uShoal: u(COLOR.shoal), uLand: u(COLOR.land), uCoast: u(COLOR.coast),
+        uHome: { value: new THREE.Vector3(0, 1, 0) }, uReach: { value: 0 }, uReachOn: { value: 0 },
       },
     }));
   }
@@ -334,6 +337,41 @@ export class Engine {
     }
   }
 
+  private reach: { km: number; t: number } | null = null;
+  /** Shows how far from `home` light could get in a measured time, spreading out from there. */
+  setReach(home: { lat: number; lon: number } | null, km = 0) {
+    if (!home) { this.reach = null; return; }
+    this.globe.material.uniforms.uHome.value.set(...direction(home.lat, home.lon));
+    if (this.reach) this.reach.km = km;
+    else this.reach = { km, t: this.calm.matches ? 1 : 0 };
+  }
+
+  private ambient = false;
+  /** Nothing but the picture, slowly turning. */
+  setAmbient(on: boolean) {
+    this.ambient = on;
+    this.touched = on ? -Infinity : performance.now();
+  }
+
+  /** The scene as an image, centred as if no panels were open. */
+  capture(): { image: HTMLCanvasElement; scale: number } {
+    const { insets } = this, offset = { ...this.offset };
+    this.insets = { left: 0, right: 0, top: 30, bottom: 70 };
+    this.offset = { x: 0, y: 20 };
+    this.moveCamera(0, 0);
+    this.moveNodes(0);
+    this.labelCheck = -Infinity;
+    this.placeLabels(performance.now());
+    this.composer.render(0);
+    const from = this.renderer.domElement, image = document.createElement('canvas');
+    image.width = from.width; image.height = from.height;
+    image.getContext('2d')!.drawImage(from, 0, 0);
+    this.insets = insets;
+    this.offset = offset;
+    this.labelCheck = 0;
+    return { image, scale: from.width / this.box.clientWidth };
+  }
+
   setHover(id: string | null) { this.hover = id; }
 
   /** Space covered by panels, so the subject stays centred in what's left. */
@@ -407,7 +445,7 @@ export class Engine {
       this.controls.maxDistance = c.max * 1.6;
       const altitude = this.camera.position.distanceTo(this.controls.target);
       this.controls.rotateSpeed = this.view === 'world' ? THREE.MathUtils.clamp((altitude - GLOBE_R) / 13, 0.05, 0.8) : 0.7;
-      this.controls.autoRotate = !this.calm.matches && !this.focus && !this.hover && !this.pickingPlace && now - this.touched > 12_000;
+      this.controls.autoRotate = !this.calm.matches && !this.focus && !this.hover && !this.pickingPlace && now - this.touched > (this.ambient ? 2000 : 12_000);
     }
     this.controls.update(dt);
     const i = this.insets, w = this.box.clientWidth, h = this.box.clientHeight;
@@ -457,7 +495,13 @@ export class Engine {
       m.position.y = this.globeAt.y;
       m.visible = this.globeAt.r > 0.01;
     }
-    this.globe.material.uniforms.uSun.value.set(...sunDirection(Date.now()));
+    const u = this.globe.material.uniforms, reach = this.view === 'world' ? this.reach : null;
+    if (reach) {
+      reach.t = Math.min(1, reach.t + dt / 1.6);
+      u.uReach.value = reach.km * (1 - (1 - reach.t) ** 3);
+    }
+    u.uReachOn.value = approach(u.uReachOn.value, reach ? 1 : 0, dt, 5);
+    this.globe.material.uniforms.uSun.value.set(...sunDirection(this.now));
     this.floorAlpha = approach(this.floorAlpha, this.view === 'lan' ? 1 : 0, dt, 3);
     this.floor.material.uniforms.uOpacity.value = this.floorAlpha;
     this.floor.visible = this.floorAlpha > 0.01;

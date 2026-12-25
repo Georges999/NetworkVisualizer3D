@@ -1,7 +1,7 @@
 /** The app's copy of what the collector knows, plus everything derived from it. */
 import {
   HISTORY_FRAMES,
-  type Activity, type App, type CaptureStatus, type Device, type Frame, type Geo, type Host, type Link, type Listener,
+  type Activity, type App, type Away, type CaptureStatus, type Device, type Frame, type Geo, type Host, type Link, type Listener, type Memory,
   type ScanStatus, type Self, type ServerMessage, type Snapshot, type Trace,
 } from '../../../shared/types.ts';
 import { reach, type Reach } from './physics.ts';
@@ -12,6 +12,27 @@ export const RECENT_MS = 3 * 60_000;
 const FORGET_MS = 40 * 60_000;
 
 export type Rate = [down: number, up: number];
+/** Traffic between two moments, link by link. */
+export interface Summary {
+  kind: 'span' | 'away';
+  from: number;
+  to: number;
+  links: SummaryLink[];
+  /** False when nothing is known about the time before, so nothing can be called new. */
+  hasBefore: boolean;
+  /** Part of the stretch had already dropped out of the history. */
+  cut?: boolean;
+}
+export interface SummaryLink {
+  id: string; app: string; ip: string; down: number; up: number;
+  /** Not in contact earlier in the history */
+  fresh: boolean;
+  /** Bytes in each of SLOTS equal parts; empty when unknown */
+  slots: number[];
+}
+export const SLOTS = 48;
+const split = (id: string) => { const cut = id.lastIndexOf('|'); return { id, app: id.slice(0, cut), ip: id.slice(cut + 1) }; };
+
 export interface Rates { links: Map<string, Rate>; apps: Map<string, Rate>; hosts: Map<string, Rate>; total: Rate }
 
 export class Model {
@@ -29,6 +50,8 @@ export class Model {
   /** Samples that have dropped off the front, so positions in time stay stable. */
   dropped = 0;
   demo = false;
+  away?: Away;
+  memory?: Memory;
   private rtts = new Map<string, number>();
 
   apply(m: ServerMessage) {
@@ -47,6 +70,8 @@ export class Model {
         this.frames = m.history;
         this.dropped = 0;
         this.demo = s.demo;
+        this.away = s.away;
+        this.memory = s.memory;
         break;
       }
       case 'tick':
@@ -60,6 +85,8 @@ export class Model {
         break;
       case 'devices': this.devices = m.devices; this.scan = m.scan; break;
       case 'listeners': this.listeners = m.listeners; break;
+      case 'away': this.away = m.away; break;
+      case 'memory': this.memory = m.memory; break;
       case 'self': this.self = m.self; break;
       case 'trace': this.traces.set(m.trace.ip, m.trace); break;
     }
@@ -72,7 +99,8 @@ export class Model {
 
   private forget(now: number) {
     for (const l of this.links.values()) if (!l.open && now - l.last > FORGET_MS) this.links.delete(l.id);
-    const used = new Set([...this.links.values()].map((l) => l.ip));
+    // A long absence's report may refer to hosts that went quiet hours ago.
+    const used = new Set([...this.links.values()].map((l) => l.ip).concat(Object.keys(this.away?.links ?? {}).map((id) => split(id).ip)));
     for (const ip of this.hosts.keys()) if (!used.has(ip)) { this.hosts.delete(ip); this.rtts.delete(ip); }
   }
 
@@ -130,17 +158,44 @@ export class Model {
     return r;
   }
 
+  /** What moved after `from`, up to and including `to`. */
+  span(a: number, b: number): Summary {
+    const first = this.frames[0]?.t ?? 0, from = Math.max(first, Math.min(a, b)), to = Math.max(a, b, from + 1);
+    const before = new Set<string>(), links = new Map<string, SummaryLink>();
+    for (const f of this.frames) {
+      if (f.t > to) break;
+      if (f.t <= from) { for (const id in f.act) before.add(id); f.open.forEach((id) => before.add(id)); continue; }
+      for (const id in f.act) {
+        const [down, up] = f.act[id];
+        let l = links.get(id);
+        if (!l) links.set(id, (l = { ...split(id), down: 0, up: 0, fresh: !before.has(id), slots: Array(SLOTS).fill(0) }));
+        l.down += down; l.up += up;
+        l.slots[Math.min(SLOTS - 1, Math.floor(((f.t - from) / (to - from)) * SLOTS))] += down + up;
+      }
+    }
+    return { kind: 'span', from, to, cut: from - Math.min(a, b) > 2000, hasBefore: from - first >= 10_000, links: [...links.values()].filter((l) => l.app !== 'nv3d') };
+  }
+
+  awaySummary(): Summary | null {
+    const a = this.away;
+    return a ? { kind: 'away', from: a.from, to: a.to, hasBefore: false, links: Object.entries(a.links).map(([id, [down, up]]) => ({ ...split(id), down, up, fresh: false, slots: [] })) } : null;
+  }
+
+  appByName(name: string): App | undefined {
+    for (const a of this.apps.values()) if (a.name === name) return a;
+  }
+
   hostName(ip: string): string {
     const h = this.hosts.get(ip);
     if (h?.name && !(h.nameFrom === 'ptr' && isMachineName(h.name, ip))) return h.name;
     return h?.org ?? h?.name ?? this.devices.find((d) => d.ip === ip)?.name ?? ip;
   }
 
-  toHello(): ServerMessage {
+  toHello(): Extract<ServerMessage, { type: 'hello' }> {
     const snapshot: Snapshot = {
       t: this.frames.at(-1)?.t ?? Date.now(), started: this.started, demo: this.demo, self: this.self, capture: this.capture,
       apps: [...this.apps.values()], hosts: [...this.hosts.values()], links: [...this.links.values()],
-      devices: this.devices, listeners: this.listeners, scan: this.scan,
+      devices: this.devices, listeners: this.listeners, scan: this.scan, away: this.away,
     };
     return { type: 'hello', snapshot, history: this.frames };
   }

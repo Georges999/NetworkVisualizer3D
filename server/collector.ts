@@ -23,6 +23,9 @@ import { currentRoute, type Route } from './os/route.ts';
 import { listSockets, type Socket } from './os/sockets.ts';
 import { CACHE_DIR } from './paths.ts';
 import { queue } from './queue.ts';
+import { Memory } from './memory.ts';
+import { AwayWatch } from './away.ts';
+import { idleMs } from './os/idle.ts';
 
 const HOME_FILE = path.join(CACHE_DIR, 'home.json');
 /** Wait this long for the owner of new traffic to show up in the socket list. */
@@ -66,14 +69,17 @@ export class Collector extends EventEmitter<{ message: [ServerMessage] }> {
   private tracing = new Set<string>();
   private lan = new LanDiscovery();
   private processes = new Processes((a) => { this.changed.apps.add(a); });
+  private away = new AwayWatch();
+  private memory = new Memory();
   private polling = false;
   private restartAt = 0;
   private probingUntil = 0;
 
   async start() {
     this.lan.on('change', () => {
-      for (const d of this.lan.devices()) if (d.name) this.setName(d.ip, d.name, 'lan');
-      this.send({ type: 'devices', devices: this.lan.devices(), scan: this.lan.status() });
+      const found = this.lan.devices(), router = found.find((d) => d.gateway)?.mac;
+      for (const d of found) if (d.mac && !d.self) this.memory.meet(d.mac, router, Date.now());
+      this.sendDevices();
     });
     for (const { ip, name } of await readDnsCache()) this.cachedNames.set(ip, name);
     await this.checkRoute();
@@ -83,14 +89,41 @@ export class Collector extends EventEmitter<{ message: [ServerMessage] }> {
     // Often, because a short connection leaves the table (and loses its owner) as soon as it closes.
     this.every(100, () => this.pollSockets());
     this.every(5000, () => this.checkRoute());
-    this.every(30_000, () => this.prune());
+    this.every(30_000, () => { this.prune(); this.memory.save(); this.sendMemory(); });
   }
 
   stop() {
     this.timers.forEach(clearInterval);
     this.worker?.postMessage('stop');
     this.lan.stop();
+    this.memory.save();
   }
+
+  /** Found devices, under the names given by the user where there are any. */
+  private devices() {
+    return this.lan.devices().map((d) => { const name = this.memory.nickname(d.mac); return name ? { ...d, name, renamed: true } : d; });
+  }
+  private sendDevices() {
+    const devices = this.devices();
+    for (const d of devices) if (d.name) this.setName(d.ip, d.name, 'lan');
+    this.send({ type: 'devices', devices, scan: this.lan.status() });
+  }
+  private sendMemory() { this.send({ type: 'memory', memory: this.memory.view() }); }
+
+  rename(mac: string, name: string) {
+    if (!this.lan.devices().some((d) => d.mac === mac)) return;
+    this.memory.rename(mac, name.replace(/\s+/g, ' ').trim().slice(0, 40));
+    for (const d of this.devices()) {
+      const h = this.hosts.get(d.ip);
+      if (d.mac !== mac || d.name || h?.nameFrom !== 'lan') continue;
+      delete h.name;
+      delete h.nameFrom;
+      this.changed.hosts.add(h);
+    }
+    this.sendDevices();
+  }
+  remember(on: boolean) { this.memory.forget(on); this.sendMemory(); }
+  forget() { this.memory.forget(); this.sendMemory(); }
 
   private cachedNames = new Map<string, string>();
 
@@ -350,6 +383,13 @@ export class Collector extends EventEmitter<{ message: [ServerMessage] }> {
     this.act = {};
     this.history.push(frame);
     if (this.history.length > HISTORY_FRAMES) this.history.shift();
+    this.memory.count(frame.act, now, (id) => ({ name: this.processes.apps.get(id)?.name ?? id, final: this.processes.named(id) }), (ip) => this.hosts.get(ip)?.org);
+    const away = this.capture.mode === 'packets' && this.away.sample(frame, idleMs(), this.history);
+    if (away) {
+      // Pages may have dropped hosts that were quiet for long.
+      for (const ip of this.away.hosts()) { const h = this.hosts.get(ip); if (h) this.changed.hosts.add(h); }
+      this.send({ type: 'away', away });
+    }
     const c = this.changed;
     this.changed = { apps: new Set(), hosts: new Set(), links: new Set(), capture: false };
     this.send({
@@ -369,7 +409,7 @@ export class Collector extends EventEmitter<{ message: [ServerMessage] }> {
       if (now - l.last < LINK_KEEP_MS && this.links.size <= MAX_LINKS) break;
       this.links.delete(l.id);
     }
-    const used = new Set([...this.links.values()].map((l) => l.ip));
+    const used = new Set([...[...this.links.values()].map((l) => l.ip), ...this.away.hosts()]);
     for (const ip of this.hosts.keys()) if (!used.has(ip)) this.hosts.delete(ip);
   }
 
@@ -377,7 +417,7 @@ export class Collector extends EventEmitter<{ message: [ServerMessage] }> {
     return {
       t: Date.now(), started: this.started, demo: false, self: this.self, capture: this.capture,
       apps: [...this.processes.apps.values()], hosts: [...this.hosts.values()], links: [...this.links.values()],
-      devices: this.lan.devices(), listeners: this.services, scan: this.lan.status(),
+      devices: this.devices(), listeners: this.services, scan: this.lan.status(), away: this.away.last, memory: this.memory.view(),
     };
   }
 

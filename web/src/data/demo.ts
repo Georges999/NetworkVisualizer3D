@@ -1,5 +1,5 @@
 /** A made-up household, for trying the app without the collector. Always labelled as demo data in the interface. */
-import {
+import { type Memory,
   TICK_MS,
   type Activity, type App, type ClientMessage, type Device, type DeviceType, type Frame, type Host, type Link, type ServerMessage, type Trace,
 } from '../../../shared/types.ts';
@@ -94,11 +94,20 @@ export function startDemo(emit: (m: ServerMessage) => void) {
   }));
   const home = P.mtl;
   const self = { hostname: 'demo', os: 'Demo', ip: LAN + 12, gateway: LAN + 1, prefix: 24, geo: { city: home[0], country: home[1], cc: home[2], lat: home[3], lon: home[4] }, geoFrom: 'demo' as const };
+  const away = { from: now - 58 * 60_000, to: now - 11 * 60_000, links: Object.fromEntries(links.filter((_, i) => i % 3 !== 1).map((l, i) => [l.id, [2e5 * ((i * 7) % 11) + 4e4, 1e5 * ((i * 5) % 7) + 9e3] as [number, number]])) };
+  const memory: Memory = {
+    on: true, newDevices: [], news: [{ app: 'Weather widget', org: 'Skies', t: now }],
+    // Made up like the rest: three weeks, with a gap when the computer was off.
+    days: Array.from({ length: 21 }, (_, i) => i).filter((i) => i !== 9 && i !== 10).map((i) => {
+      const d = new Date(now - (20 - i) * 86_400_000), busy = [0, 6].includes(d.getDay()) ? 1.9 : 1;
+      return { day: d.toLocaleDateString('sv'), apps: Object.fromEntries(APPS.map(([, name], k) => { const v = (busy * 2.6e9 * (0.55 + 0.45 * Math.sin(i * 2.1 + k * 1.7))) / (k + 1) ** 1.8; return [name, [Math.round(v), Math.round(v * (k % 4 === 2 ? 0.7 : 0.06))] as [number, number]]; })) };
+    }),
+  };
   const scan = { running: false, done: 0, total: 254 };
   emit({
     type: 'hello', history,
     snapshot: {
-      t: now, started: first, demo: true, self, capture: { mode: 'packets', adapter: 'Simulated adapter', dropped: 0 }, apps, hosts, links, devices, scan,
+      t: now, started: first, demo: true, self, capture: { mode: 'packets', adapter: 'Simulated adapter', dropped: 0 }, apps, hosts, links, devices, scan, away, memory,
       listeners: [
         { proto: 'tcp', port: 445, address: '0.0.0.0', app: 'system', exposed: true, service: 'File sharing' },
         { proto: 'tcp', port: 5432, address: '0.0.0.0', app: 'editor', exposed: true, service: 'PostgreSQL' },

@@ -1,9 +1,10 @@
 /** Things in the data a person might want to know about. Facts first, no scare words. */
 import type { Model } from './model.ts';
-import { place } from './model.ts';
+import { place, type Summary } from './model.ts';
+import { bytes, duration } from '../format.ts';
 import type { Selection } from './store.ts';
 
-export interface Finding { id: string; level: 'look' | 'note'; title: string; detail: string; select?: Selection }
+export interface Finding { id: string; level: 'look' | 'note'; title: string; detail: string; select?: Selection; summary?: Summary }
 
 /** Certificate checks use plain HTTP on purpose; the answers are signed. */
 const SIGNED = /^(ocsp|crl|pki|cacerts|[a-z0-9]+\.[ci]\.lencr)[.\d-]|\.ocsp\.|^c\.pki\.goog$|ctldl\.windowsupdate/;
@@ -19,6 +20,15 @@ export function findings(m: Model): Finding[] {
     const u = [...new Set(a)];
     return u.length > max ? `${u.slice(0, max).join(', ')} and ${u.length - max} more` : u.join(u.length === 2 ? ' and ' : ', ');
   };
+
+  const away = m.awaySummary();
+  if (away?.links.length) {
+    const apps = new Set(away.links.map((l) => l.app)).size;
+    out.push({
+      id: `away:${away.to}`, level: 'note', title: `While you were away for ${duration(away.to - away.from)}`,
+      detail: `${apps} ${apps === 1 ? 'app' : 'apps'} moved ${bytes(away.links.reduce((s, l) => s + l.down + l.up, 0))}.`, summary: away,
+    });
+  }
 
   const plain = [...m.links.values()].filter((l) => l.plaintext && l.app !== 'nv3d' && !l.ports.includes(53) && !SIGNED.test(m.hosts.get(l.ip)?.name ?? '') && m.hosts.get(l.ip)?.kind === 'internet');
   for (const app of new Set(plain.map((l) => l.app))) {
@@ -56,10 +66,19 @@ export function findings(m: Model): Finding[] {
     });
   }
 
-  for (const d of m.devices.filter((d) => d.online && m.started && d.first - m.started > 10 * 60_000))
+  for (const [app, ns] of Map.groupBy(m.memory?.news ?? [], (n) => n.app))
+    out.push({
+      id: `news:${app}`, level: 'note', title: `${app} used a network for the first time`,
+      detail: `${list(ns.map((n) => n.org))}. It hadn't in the ${m.memory!.days.length} days on record.`,
+      select: m.appByName(app) ? { kind: 'app', id: m.appByName(app)!.id } : undefined,
+    });
+
+  // With a memory, only devices never seen before are new; without one, those that turned up later.
+  const isNew = (d: Model['devices'][0]) => (m.memory?.on ? !!d.mac && m.memory.newDevices.includes(d.mac) : !!m.started && d.first - m.started > 10 * 60_000);
+  for (const d of m.devices.filter((d) => d.online && !d.self && isNew(d)))
     out.push({
       id: `new:${d.ip}`, level: 'look', title: `${d.name ?? d.vendor ?? d.ip} joined your network`,
-      detail: `First seen at ${new Date(d.first).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`,
+      detail: `First seen at ${new Date(d.first).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.${d.privateMac ? ' It hides its hardware address, so it may be one you know.' : ''}`,
       select: { kind: 'device', id: d.ip },
     });
   return out.sort((a, b) => Number(b.level === 'look') - Number(a.level === 'look'));

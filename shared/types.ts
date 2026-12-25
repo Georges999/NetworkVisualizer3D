@@ -84,6 +84,8 @@ export interface Device {
   gateway?: boolean;
   /** Locally administered MAC: the device hides its real hardware address. */
   privateMac?: boolean;
+  /** `name` was typed in by the user. */
+  renamed?: boolean;
 }
 
 export interface Listener {
@@ -139,6 +141,25 @@ export interface ScanStatus {
   last?: number;
 }
 
+/** The last stretch of at least five minutes without keyboard or mouse input. */
+export interface Away {
+  from: number;
+  to: number;
+  /** Bytes received and sent, by link ID. */
+  links: Record<string, [down: number, up: number]>;
+}
+
+/** What the collector remembers between runs. */
+export interface Memory {
+  on: boolean;
+  /** Bytes received and sent by app name, oldest day first. Days are local dates, YYYY-MM-DD. */
+  days: { day: string; apps: Record<string, [down: number, up: number]> }[];
+  /** Network operators an app (by name) used for the first time in the last day. */
+  news: { app: string; org: string; t: number }[];
+  /** Hardware addresses first seen in the last day. */
+  newDevices: string[];
+}
+
 export interface Snapshot {
   t: number;
   started: number;
@@ -151,6 +172,8 @@ export interface Snapshot {
   devices: Device[];
   listeners: Listener[];
   scan: ScanStatus;
+  away?: Away;
+  memory?: Memory;
 }
 
 /** One history sample. */
@@ -177,13 +200,18 @@ export type ServerMessage =
   | { type: 'devices'; devices: Device[]; scan: ScanStatus }
   | { type: 'listeners'; listeners: Listener[] }
   | { type: 'self'; self: Self }
+  | { type: 'away'; away: Away }
+  | { type: 'memory'; memory: Memory }
   | { type: 'trace'; trace: Trace };
 
 export type ClientMessage =
   | { type: 'scan' }
   | { type: 'trace'; ip: string }
   | { type: 'setHome'; lat: number; lon: number }
-  | { type: 'clearHome' };
+  | { type: 'clearHome' }
+  | { type: 'rename'; mac: string; name: string }
+  | { type: 'forget' }
+  | { type: 'remember'; on: boolean };
 
 export const TICK_MS = 500;
 /** History kept for the timeline: 10 minutes. */

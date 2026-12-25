@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { model, openDemo, openLive, openRecording, saveRecording, send, useStore } from '../data/store.ts';
+import { model, openDemo, openLive, openRecording, saveRecording, send, toggleMeasuring, toggleSound, useStore } from '../data/store.ts';
 import { place } from '../data/model.ts';
 import type { Engine } from '../scene/engine.ts';
 import type { Moment } from './hooks.ts';
@@ -31,12 +31,21 @@ export function Palette({ moment, engine }: { moment: Moment; engine: Engine | n
     if (source !== 'recording') act('scan', 'Scan home network', 'devices find', () => { setView('lan'); send({ type: 'scan' }); });
     if (source !== 'recording') act('home', 'Set my location', 'home globe place', () => { setView('world'); set({ settingHome: true, selection: null }); });
     if (model.self.geoFrom === 'manual') act('unhome', 'Detect my location automatically', 'home globe place', () => send({ type: 'clearHome' }));
-    if (moment.index >= 0) act('save', 'Save recording', 'export download file', saveRecording);
+    if (moment.index >= 0) {
+      act('save', 'Save recording', 'export download file', () => saveRecording());
+      act('share', 'Save recording for sharing, without names or addresses', 'export private redacted anonymous', () => { saveRecording(true); set({ notice: 'Saved without addresses or names of hosts and devices. App names and the cities of servers remain, and servers near you hint at where you are.' }); });
+    }
     act('open', 'Open recording', 'import load file', () => {
       const i = Object.assign(document.createElement('input'), { type: 'file', accept: '.json' });
       i.onchange = () => { if (i.files?.[0]) void openRecording(i.files[0]); };
       i.click();
     });
+    if (moment.index >= 0) act('measure', useStore.getState().measuring === null ? 'Measure what happens next' : 'Stop measuring', 'record span summary', toggleMeasuring);
+    if (model.away) act('away', 'While you were away', 'idle summary report', () => set({ summary: model.awaySummary(), selection: null }));
+    if (engine) act('picture', 'Save a picture', 'share image screenshot export png', () => set({ picture: true, ambient: false }));
+    if (model.memory) act('usage', 'Data used per app', 'history days total month week', () => set({ usage: true, selection: null, summary: null }));
+    act('sound', useStore.getState().sound ? 'Turn sound off' : 'Listen to your traffic', 'audio music mute', toggleSound);
+    act('ambient', 'Hide panels', 'full screen ambient watch', () => set({ ambient: true }));
     act('view', 'Reset camera', 'zoom centre center', () => engine?.reset());
     if (source !== 'demo') act('demo', 'Show demo data', 'example sample', openDemo);
     else if (!import.meta.env.VITE_DEMO) act('live', 'Go to live data', 'real', openLive);

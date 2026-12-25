@@ -9,6 +9,13 @@ export const rate = (n: number) => `${bytes(n)}/s`;
 export const ms = (n: number) => (n < 10 ? `${n.toFixed(1)} ms` : `${Math.round(n)} ms`);
 export const km = (n: number) => `${(n < 100 ? Math.round(n) : Math.round(n / 10) * 10).toLocaleString('en')} km`;
 export const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+export function duration(ms: number): string {
+  const s = Math.max(1, Math.round(ms / 1000));
+  if (s < 60) return `${s} ${s === 1 ? 'second' : 'seconds'}`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} ${m === 1 ? 'minute' : 'minutes'}`;
+  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
+}
 export function ago(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 5) return 'now';

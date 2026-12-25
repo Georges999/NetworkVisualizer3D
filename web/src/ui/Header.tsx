@@ -1,4 +1,4 @@
-import { AppWindow, Globe, House, Lightbulb, Minus, Plus, Search } from 'lucide-react';
+import { AppWindow, ChartColumn, Globe, House, Lightbulb, Minus, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { findings } from '../data/findings.ts';
 import { model, openLive, useStore, type View } from '../data/store.ts';
@@ -25,6 +25,7 @@ export function Header({ engine, moment }: { engine: Engine | null; moment: Mome
       <div className="tools">
         {(source === 'demo' || source === 'recording') && !import.meta.env.VITE_DEMO && <button className="text-button" onClick={openLive}>Go live</button>}
         {moment.index >= 0 && <Findings rev={moment.rev} />}
+        {model.memory && <button className="icon-button" onClick={() => set({ usage: true, selection: null, summary: null })} title="Data used per app" aria-label="Data used per app"><ChartColumn size={18} /></button>}
         <button className="icon-button" onClick={() => set({ palette: true })} title="Search (Ctrl K)" aria-label="Search"><Search size={18} /></button>
         <button className="icon-button zoom" onClick={() => engine?.zoom(0.75)} title="Zoom in (+)" aria-label="Zoom in"><Plus size={18} /></button>
         <button className="icon-button zoom" onClick={() => engine?.zoom(1.33)} title="Zoom out (-)" aria-label="Zoom out"><Minus size={18} /></button>
@@ -50,7 +51,7 @@ function Status() {
 function Findings({ rev }: { rev: number }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const select = useStore((s) => s.select), view = useStore((s) => s.view), setView = useStore((s) => s.setView);
+  const select = useStore((s) => s.select), view = useStore((s) => s.view), setView = useStore((s) => s.setView), set = useStore((s) => s.set);
   const slow = Math.floor(rev / 6);
   const list = useMemo(() => findings(model), [slow]);
   const look = list.filter((f) => f.level === 'look').length;
@@ -70,8 +71,9 @@ function Findings({ rev }: { rev: number }) {
         <div className="popover">
           {list.length === 0 && <p className="empty">Nothing stands out right now.</p>}
           {list.map((f) => (
-            <button key={f.id} className={`finding level-${f.level}`} disabled={!f.select} onClick={() => {
-              if (f.select?.kind === 'device') setView('lan');
+            <button key={f.id} className={`finding level-${f.level}`} disabled={!f.select && !f.summary} onClick={() => {
+              if (f.summary) set({ summary: f.summary });
+              else if (f.select?.kind === 'device') setView('lan');
               else if (f.select?.kind === 'host' || view === 'lan') setView(f.select?.kind === 'host' ? 'world' : 'apps');
               select(f.select ?? null);
               setOpen(false);
